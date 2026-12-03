@@ -36,8 +36,9 @@ footer{padding:40px 0;font-size:14px;color:var(--dim)}
   <div>
     <h1>Your AirPods, <span>on battery saver.</span></h1>
     <p>A free, open source Mac menu bar app for AirPods 4. When they connect, it turns off the extras that cost battery.</p>
-    <a class="btn main" href="#install">Build it</a>
+    <a class="btn main" href="https://github.com/mathguimaraes/airpods-saver/releases/latest/download/AirPodsSaver.zip">Download for Mac</a>
     <a class="btn" href="https://github.com/mathguimaraes/airpods-saver">View on GitHub</a>
+    <p style="font-size:14px">Free · macOS 15 or later · Apple silicon and Intel · Notarized by Apple</p>
   </div>
   <figure><img src="panel.png" alt="The AirPods Saver panel showing battery levels, settings and history"><figcaption>Shown with sample data</figcaption></figure>
 </div>
@@ -54,14 +55,15 @@ footer{padding:40px 0;font-size:14px;color:var(--dim)}
 </section>
 <section id="install">
   <h2>Install</h2>
-  <p>There's no prebuilt download. You need Apple's command line tools (<code>xcode-select --install</code>), then run:</p>
+  <p><a href="https://github.com/mathguimaraes/airpods-saver/releases/latest/download/AirPodsSaver.zip">Download the zip</a>, open it, drag <b>AirPods Saver</b> to Applications and open it. Allow Bluetooth access when asked.</p>
+  <p>Or build it yourself. You need Apple's command line tools (<code>xcode-select --install</code>), then run:</p>
 <pre><code>git clone https://github.com/mathguimaraes/airpods-saver.git
 ./airpods-saver/build.sh
 open ~/Applications/"AirPods Saver.app"</code></pre>
 </section>
 <section>
   <h2>Before you try it</h2>
-  <p>Developed on macOS 27 with AirPods 4 (ANC); other setups are untested. It relies on undocumented macOS Bluetooth controls, so an update can break it. Some features, such as Conversation Awareness, still have to be turned off by hand.</p>
+  <p>Developed on macOS 27 on Apple silicon with AirPods 4 (ANC); other setups, including Intel Macs, are untested. It relies on undocumented macOS Bluetooth controls, so an update can break it. Some features, such as Conversation Awareness, still have to be turned off by hand.</p>
 </section>
 <footer>MIT licensed. Not affiliated with or endorsed by Apple. AirPods is a trademark of Apple Inc.</footer>
 </main>

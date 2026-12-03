@@ -17,7 +17,9 @@ A small Mac menu bar app that turns off power-hungry AirPods 4 features when the
 
 ## Install
 
-There's no prebuilt download. Build it with Apple's command line tools (`xcode-select --install`):
+[Download the app](https://github.com/mathguimaraes/airpods-saver/releases/latest/download/AirPodsSaver.zip) (macOS 15 or later, notarized), unzip it and drag it to Applications.
+
+Or build it with Apple's command line tools (`xcode-select --install`):
 
 ```bash
 git clone https://github.com/mathguimaraes/airpods-saver.git
@@ -35,7 +37,7 @@ Allow Bluetooth access when asked, then turn on **Start at login** in the panel.
 
 ## Good to know
 
-- Developed on macOS 27 with AirPods 4 (ANC). Other macOS versions are untested, as is the non-ANC model.
+- Developed on macOS 27 on Apple silicon with AirPods 4 (ANC). Other macOS versions and Intel Macs are untested, as is the non-ANC model.
 - It uses undocumented IOBluetooth properties, so a macOS update can break it. It can't go on the Mac App Store as it is.
 - Settings changed on the AirPods can stay changed on your other devices. The app does not restore them.
 - Time left and history are estimates, not a battery health reading.
