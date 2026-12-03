@@ -2,6 +2,9 @@ import SwiftUI
 
 struct Snapshot {
     var connected = false
+    var kind = AirPodsModel.all[0x201B]!
+    var single: Int?
+    var hasNoiseControl = true
     var name = "AirPods"
     var left: Int?, right: Int?, caseLevel: Int?
     var noise: Int?
@@ -33,9 +36,13 @@ struct Panel: View {
             header
             if model.data.connected {
                 HStack(spacing: 12) {
-                    battery("Left", model.data.left)
-                    battery("Right", model.data.right)
-                    battery("Case", model.data.caseLevel)
+                    if model.data.kind.overEar {
+                        battery("Headphones", model.data.single)
+                    } else {
+                        battery("Left", model.data.left)
+                        battery("Right", model.data.right)
+                        battery("Case", model.data.caseLevel)
+                    }
                 }
                 estimate
                 Divider()
@@ -68,11 +75,7 @@ struct Panel: View {
     var manual: some View {
         DisclosureGroup(isExpanded: $showManual) {
           VStack(alignment: .leading, spacing: 6) {
-            step("Conversation Awareness", "AirPods settings")
-            step("Personalized Volume", "AirPods settings")
-            step("Spatial Audio", "Control Center → Sound")
-            step("Head Gestures", "iPhone → AirPods settings")
-            step("Pause When Falling Asleep", "iPhone → AirPods settings")
+            ForEach(model.data.kind.manual, id: \.name) { step($0.name, $0.place) }
             Button("Open Bluetooth Settings") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!)
             }
@@ -125,7 +128,7 @@ struct Panel: View {
 
     var header: some View {
         HStack {
-            Image(systemName: "airpods.gen4").font(.title2)
+            Image(systemName: model.data.kind.icon).font(.title2)
             VStack(alignment: .leading) {
                 Text(model.data.name).font(.headline)
                 Text(model.data.connected ? "Connected" : "Not connected")
@@ -143,7 +146,9 @@ struct Panel: View {
         var mic = "Unknown"
         if let off = data.micOffAirPods { mic = off ? "Not AirPods" : "AirPods" }
         return VStack(spacing: 6) {
-            state("Noise control", noise, saving: data.noise.map { $0 == 1 })
+            if data.hasNoiseControl {
+                state("Noise control", noise, saving: data.noise.map { $0 == 1 })
+            }
             state("Hey Siri", siri, saving: data.siri.map { !$0 })
             state("Microphone", mic, saving: data.micOffAirPods)
         }
@@ -152,11 +157,16 @@ struct Panel: View {
     /// Says whether the chosen savings are in effect; offers a button only if not.
     @ViewBuilder var applied: some View {
         let data = model.data
-        let pending = (model.options["noise"] == true && (data.noise ?? 1) != 1)
+        let pending = (model.options["noise"] == true && data.hasNoiseControl && (data.noise ?? 1) != 1)
             || (model.options["siri"] == true && data.siri == true)
             || (model.options["mic"] == true && data.micOffAirPods == false)
         if pending {
             Button("Turn savings back on", action: model.apply)
+            if data.kind.offNeedsEnabling, data.hasNoiseControl, (data.noise ?? 1) != 1 {
+                Text("If noise control stays on, enable Off Listening Mode in your AirPods settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } else if ["noise", "siri", "mic"].contains(where: { model.options[$0] == true }) {
             Label("Your chosen savings are active", systemImage: "checkmark.circle.fill")
                 .font(.caption).foregroundStyle(.green)

@@ -4,8 +4,6 @@ import IOBluetooth
 import SwiftUI
 import ServiceManagement
 
-// AirPods 4 (without / with ANC)
-let airPodsIDs: Set<Int> = [0x2019, 0x201B]
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/AirPodsSaver.log")
 
 func log(_ message: String) {
@@ -34,7 +32,22 @@ func setSetting(_ device: IOBluetoothDevice, _ key: String, _ value: Int) {
 
 func connectedAirPods() -> [IOBluetoothDevice] {
     let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
-    return paired.filter { $0.isConnected() && airPodsIDs.contains(read($0, "productID") ?? 0) }
+    return paired.filter { $0.isConnected() && AirPodsModel.all[read($0, "productID") ?? 0] != nil }
+}
+
+/// The audio device UID contains the Bluetooth address.
+func matches(_ audio: AudioObjectPropertySelector, _ device: IOBluetoothDevice) -> Bool {
+    let current = property(system, audio, AudioObjectID(0))
+    let uid = (property(current, kAudioDevicePropertyDeviceUID, "" as CFString) as String)
+        .uppercased().replacingOccurrences(of: "-", with: ":")
+    let mac = (device.addressString ?? "").uppercased().replacingOccurrences(of: "-", with: ":")
+    return !mac.isEmpty && uid.contains(mac)
+}
+
+/// With several connected, show the one that's playing the sound.
+func activeAirPods() -> IOBluetoothDevice? {
+    let all = connectedAirPods()
+    return all.first { matches(kAudioHardwarePropertyDefaultOutputDevice, $0) } ?? all.first
 }
 
 // MARK: - Audio input
@@ -65,13 +78,7 @@ func builtInMic() -> AudioObjectID? {
 }
 
 func micIsAirPods() -> Bool {
-    let current = property(system, kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0))
-    let uid = (property(current, kAudioDevicePropertyDeviceUID, "" as CFString) as String)
-        .uppercased().replacingOccurrences(of: "-", with: ":")
-    return connectedAirPods().contains { device in
-        let mac = (device.addressString ?? "").uppercased().replacingOccurrences(of: "-", with: ":")
-        return !mac.isEmpty && uid.contains(mac)
-    }
+    connectedAirPods().contains { matches(kAudioHardwarePropertyDefaultInputDevice, $0) }
 }
 
 /// If the Mac picked the AirPods as its microphone, move input back to the built-in mic.
@@ -119,8 +126,14 @@ final class App: NSObject, NSApplicationDelegate {
     let model = Model()
     let popover = NSPopover()
     var estimator = Estimator()
-    var history = History(file: FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/AirPodsSaver/history.json"))
+    /// The model the estimate and history belong to.
+    var productID = 0x201B
+    var history = App.loadHistory(0x201B)
+
+    static func loadHistory(_ id: Int) -> History {
+        History(file: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/AirPodsSaver/" + AirPodsModel.historyFileName(id)))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: ["noise": true, "siri": true, "mic": true, "percent": true])
@@ -165,19 +178,30 @@ final class App: NSObject, NSApplicationDelegate {
         model.startAtLogin = SMAppService.mainApp.status == .enabled
         var data = Snapshot()
         var title = ""
-        if let device = connectedAirPods().first {
+        if let device = activeAirPods(), let id = read(device, "productID"), let kind = AirPodsModel.all[id] {
+            if id != productID {
+                history.finish()
+                productID = id
+                history = Self.loadHistory(id)
+                estimator = Estimator()
+            }
+            data.kind = kind
             // 0 means the AirPod or case isn't reporting.
             func level(_ key: String) -> Int? { read(device, key).flatMap { (1...100).contains($0) ? $0 : nil } }
             data.connected = true
-            data.name = device.name ?? "AirPods"
+            data.name = device.name ?? kind.name
             data.left = level("batteryPercentLeft")
             data.right = level("batteryPercentRight")
             data.caseLevel = level("batteryPercentCase")
+            if kind.overEar {
+                data.single = level("batteryPercentSingle") ?? level("batteryPercentCombined") ?? level("headsetBattery")
+            }
             data.noise = read(device, "listeningMode").flatMap { $0 > 0 ? $0 : nil }
+            data.hasNoiseControl = read(device, "isANCSupported") == 1
             data.siri = read(device, "heySiriEnabled").map { $0 == 1 }
             data.micOffAirPods = !micIsAirPods()
             // The weaker AirPod runs out first.
-            if let lowest = [data.left, data.right].compactMap({ $0 }).min() {
+            if let lowest = [data.left, data.right, data.single].compactMap({ $0 }).min() {
                 data.minutesLeft = estimator.estimate(level: lowest, mode: data.noise)
                 data.trackedMinutes = estimator.trackedMinutes()
                 data.hasLevel = true
@@ -199,8 +223,8 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func connected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        guard airPodsIDs.contains(read(device, "productID") ?? 0) else { return }
-        log("AirPods connected")
+        guard AirPodsModel.all[read(device, "productID") ?? 0] != nil else { return }
+        log("\(AirPodsModel.all[read(device, "productID") ?? 0]?.name ?? "AirPods") connected")
         device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:)))
         // The settings channel is ready a little after the connection itself.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.apply() }
@@ -237,9 +261,17 @@ final class App: NSObject, NSApplicationDelegate {
 
 let app = NSApplication.shared
 // "--preview file.png" renders the panel with sample data, for checking the layout.
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--preview" {
+if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--preview" {
     let model = Model()
     model.data = Snapshot(connected: true, left: 67, right: 66, caseLevel: 100, noise: 1, siri: false, micOffAirPods: true, minutesLeft: nil, trackedMinutes: 3, hasLevel: true)
+    // Optional fourth argument: a product ID in hex, e.g. 201f.
+    if CommandLine.arguments.count > 3, let id = Int(CommandLine.arguments[3], radix: 16), let kind = AirPodsModel.all[id] {
+        model.data.kind = kind
+        model.data.name = kind.name
+        if kind.overEar { model.data.single = 72 }
+        if kind.offNeedsEnabling { model.data.noise = 2 }
+        UserDefaults.standard.register(defaults: ["showManual": true])
+    }
     model.data.weekHours = 4.6
     model.data.earlierHours = 4.9
     model.data.daily = [5.0, 4.9, 4.8, 5.1, 4.7, 4.5, 4.6].enumerated().map {
